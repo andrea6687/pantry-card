@@ -2,6 +2,7 @@ import { html, HTMLTemplateResult } from 'lit';
 import { until } from 'lit-html/directives/until.js';
 import { BaseCard } from './base-card';
 import { PantryCategory, PantryItem, PantrySort } from '../types/pantry-types';
+import { formatExpiryLabel, getExpiryStatus, getExpiryWarningDays } from '../utils/expiry';
 
 export default class PantryList extends BaseCard {
     private _sort: PantrySort = PantrySort.Name;
@@ -38,17 +39,24 @@ export default class PantryList extends BaseCard {
 
         const categories = [...new Set(allItems.map(i => i.category).filter(Boolean))] as string[];
         const items = this._applyFiltersAndSort(allItems);
-        const expiring = allItems.filter(i => this._expiryStatus(i) !== 'ok');
+        const warnDays = getExpiryWarningDays(this.config);
+        let expiredCount = 0;
+        let soonCount = 0;
+        for (const item of allItems) {
+            const status = getExpiryStatus(item.expiry_date, warnDays);
+            if (status === 'expired') expiredCount++;
+            else if (status === 'soon') soonCount++;
+        }
 
         return html`
-            ${expiring.length ? html`
+            ${expiredCount > 0 || soonCount > 0 ? html`
                 <div class="expiry-banner">
                     <ha-icon icon="mdi:alert-circle"></ha-icon>
-                    ${expiring.filter(i => this._expiryStatus(i) === 'expired').length > 0
-                        ? `${expiring.filter(i => this._expiryStatus(i) === 'expired').length} prodotto/i scaduto/i!`
+                    ${expiredCount > 0
+                        ? `${expiredCount} prodotto/i scaduto/i!`
                         : ''}
-                    ${expiring.filter(i => this._expiryStatus(i) === 'soon').length > 0
-                        ? `${expiring.filter(i => this._expiryStatus(i) === 'soon').length} in scadenza nei prossimi 3 giorni`
+                    ${soonCount > 0
+                        ? `${soonCount} in scadenza nei prossimi ${warnDays} ${warnDays === 1 ? 'giorno' : 'giorni'}`
                         : ''}
                 </div>` : ''}
 
@@ -86,15 +94,15 @@ export default class PantryList extends BaseCard {
 
             <div class="pantry-list">
                 ${items.length
-                    ? items.map(item => this._renderItem(item))
+                    ? items.map(item => this._renderItem(item, warnDays))
                     : html`<p class="no-results">Nessun prodotto trovato</p>`}
             </div>
         `;
     }
 
-    private _renderItem(item: PantryItem): HTMLTemplateResult {
+    private _renderItem(item: PantryItem, warnDays: number): HTMLTemplateResult {
         const warning = this.hasAllergenWarning(item);
-        const expStatus = this._expiryStatus(item);
+        const expStatus = getExpiryStatus(item.expiry_date, warnDays);
         const isEditing = this._editingBarcode === item.barcode;
 
         return html`
@@ -149,7 +157,7 @@ export default class PantryList extends BaseCard {
                         <div class="item-detail expiry-detail-${expStatus}">
                             <ha-icon icon="mdi:calendar-clock"></ha-icon>
                             <span>Scadenza</span>
-                            <strong>${this._formatExpiry(item.expiry_date)}</strong>
+                            <strong>${formatExpiryLabel(item.expiry_date, warnDays)}</strong>
                         </div>` : html`
                         <div class="item-detail muted">
                             <ha-icon icon="mdi:calendar-remove-outline"></ha-icon>
@@ -282,29 +290,6 @@ export default class PantryList extends BaseCard {
     private _formatDate(dateStr: string): string {
         const [y, m, d] = dateStr.split('-');
         return `${d}/${m}/${y}`;
-    }
-
-    private _expiryStatus(item: PantryItem): 'ok' | 'soon' | 'expired' {
-        if (!item.expiry_date) return 'ok';
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const expiry = new Date(item.expiry_date);
-        const diffDays = Math.ceil((expiry.getTime() - today.getTime()) / 86400000);
-        if (diffDays < 0) return 'expired';
-        if (diffDays <= 3) return 'soon';
-        return 'ok';
-    }
-
-    private _formatExpiry(dateStr: string): string {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const expiry = new Date(dateStr);
-        const diffDays = Math.ceil((expiry.getTime() - today.getTime()) / 86400000);
-        if (diffDays < 0) return `Scaduto ${Math.abs(diffDays)}g fa`;
-        if (diffDays === 0) return 'Scade oggi!';
-        if (diffDays === 1) return 'Scade domani';
-        if (diffDays <= 7) return `Scade in ${diffDays}g`;
-        return dateStr;
     }
 
     /* ── CRUD ── */

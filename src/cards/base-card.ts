@@ -3,6 +3,7 @@ import { HTMLTemplateResult } from 'lit';
 import PantryCard from '..';
 import { PantryCardConfig, PantryItem } from '../types/pantry-types';
 import { STORAGE_KEY } from '../consts';
+import { formatExpiringSummary, getExpiryWarningDays } from '../utils/expiry';
 
 const HA_STORAGE_KEY = 'pantry_items';
 
@@ -109,25 +110,12 @@ export abstract class BaseCard {
         const entity = this.config.expiry_entity;
         if (!entity || !this.hass) return;
 
-        const warnDays = this.config.expiry_warning_days ?? 7;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        const expiring = this.getPantryItems()
-            .filter(i => i.expiry_date)
-            .map(i => {
-                const diff = Math.ceil((new Date(i.expiry_date).getTime() - today.getTime()) / 86400000);
-                return { name: i.name.substring(0, 20), diff };
-            })
-            .filter(i => i.diff <= warnDays)
-            .sort((a, b) => a.diff - b.diff);
-
-        let value = expiring.map(i => `${i.name}:${i.diff}`).join(',');
-        if (value.length > 250) value = value.substring(0, 250);
+        const warnDays = getExpiryWarningDays(this.config);
+        const value = formatExpiringSummary(this.getPantryItems(), warnDays);
 
         this.hass.callService('input_text', 'set_value', {
             entity_id: entity,
-            value: value || 'ok',
+            value,
         }).catch(() => {});
     }
 
