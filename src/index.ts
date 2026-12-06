@@ -6,7 +6,7 @@ import { styles } from './styles';
 import { BaseCard } from './cards/base-card';
 import PantryList from './cards/pantry-list';
 import ScanResult from './cards/scan-result';
-import { CARD_EDITOR_NAME, CARD_NAME } from './consts';
+import { CARD_EDITOR_NAME, CARD_NAME, PANTRY_UPDATED_EVENT } from './consts';
 
 console.info(
     `%c PANTRY-CARD %c v0.1.0`,
@@ -34,12 +34,12 @@ export default class PantryCard extends LitElement {
 
     connectedCallback(): void {
         super.connectedCallback();
-        window.addEventListener('pantry-updated', this._onPantryUpdated);
+        window.addEventListener(PANTRY_UPDATED_EVENT, this._onPantryUpdated);
     }
 
     disconnectedCallback(): void {
         super.disconnectedCallback();
-        window.removeEventListener('pantry-updated', this._onPantryUpdated);
+        window.removeEventListener(PANTRY_UPDATED_EVENT, this._onPantryUpdated);
     }
 
     /* istanbul ignore next */
