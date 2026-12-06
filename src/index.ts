@@ -14,15 +14,13 @@ console.info(
     'color: #1a1a1a; background: #4caf50; font-weight: bold;'
 );
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-(window as any).customCards = (window as any).customCards || [];
-(window as any).customCards.push({
+window.customCards = window.customCards || [];
+window.customCards.push({
     type: CARD_NAME,
     name: 'Pantry Card',
     preview: false,
     description: 'Gestisci la tua dispensa con scanner codici a barre e Open Food Facts',
 });
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 @customElement(CARD_NAME)
 export default class PantryCard extends LitElement {
@@ -42,7 +40,6 @@ export default class PantryCard extends LitElement {
         window.removeEventListener('pantry-updated', this._onPantryUpdated);
     }
 
-    /* istanbul ignore next */
     public static async getConfigElement(): Promise<LovelaceCardEditor> {
         await import('./editor');
         return document.createElement(CARD_EDITOR_NAME) as LovelaceCardEditor;
@@ -67,14 +64,15 @@ export default class PantryCard extends LitElement {
         if (!this.config) return;
 
         if (!this.card) {
-            this.config = { ...this.config, hass };
-            switch (this.config.card_type) {
+            const cardConfig: PantryCardConfig = { ...this.config, hass };
+            this.config = cardConfig;
+            switch (cardConfig.card_type) {
                 case PantryCardType.Pantry:
-                    this.card = new PantryList(this);
+                    this.card = new PantryList(this, cardConfig, hass);
                     break;
                 case PantryCardType.Scanner:
                 default:
-                    this.card = new ScanResult(this);
+                    this.card = new ScanResult(this, cardConfig, hass);
                     break;
             }
         } else {

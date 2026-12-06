@@ -6,6 +6,7 @@ export enum PantryCardType {
 }
 
 export interface PantryCardConfig {
+    type?: string;
     card_type: PantryCardType;
     barcode_entity: string;
     allergens?: string[];
@@ -80,4 +81,17 @@ export interface OFFProduct {
 export interface OFFResponse {
     status: number;
     product?: OFFProduct;
+}
+
+export interface CustomCardRegistration {
+    type: string;
+    name: string;
+    preview: boolean;
+    description: string;
+}
+
+declare global {
+    interface Window {
+        customCards?: CustomCardRegistration[];
+    }
 }

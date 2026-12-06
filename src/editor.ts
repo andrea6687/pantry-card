@@ -1,18 +1,17 @@
 import { LitElement, html, TemplateResult, css, CSSResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { HomeAssistant, LovelaceCardEditor } from 'custom-card-helpers';
+import { HomeAssistant, LovelaceCardConfig, LovelaceCardEditor } from 'custom-card-helpers';
 import { CARD_EDITOR_NAME } from './consts';
 import { PantryCardConfig, PantryCardType } from './types/pantry-types';
 
 @customElement(CARD_EDITOR_NAME)
 export class PantryCardEditor extends LitElement implements LovelaceCardEditor {
     @property() _hass?: HomeAssistant;
-    @property() _config?: PantryCardConfig;
+    @property() _config?: Partial<PantryCardConfig>;
 
     set hass(hass: HomeAssistant) { this._hass = hass; }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    setConfig(config: any): void { this._config = { ...config } as PantryCardConfig; }
+    setConfig(config: LovelaceCardConfig): void { this._config = { ...config }; }
 
     private _changed(ev: Event): void {
         if (!this._config) return;
@@ -20,10 +19,12 @@ export class PantryCardEditor extends LitElement implements LovelaceCardEditor {
         const key = target.dataset.key;
         if (!key) return;
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let value: any = target.value;
+        let value: string | number | string[] | undefined = target.value;
         if (key === 'allergens') {
-            value = (target.value as string).split(',').map(s => s.trim()).filter(Boolean);
+            value = target.value.split(',').map(s => s.trim()).filter(Boolean);
+        } else if (key === 'expiry_warning_days') {
+            const parsed = Number(target.value);
+            value = target.value === '' || Number.isNaN(parsed) ? undefined : parsed;
         }
 
         this.dispatchEvent(new CustomEvent('config-changed', {

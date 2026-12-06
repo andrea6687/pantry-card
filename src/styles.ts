@@ -204,14 +204,6 @@ export const styles = css`
     .qty-control { display: flex; align-items: center; gap: 4px; }
     .qty-control .qty-value { min-width: 28px; text-align: center; font-weight: bold; font-size: 1.1em; }
     .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
-    .saved-feedback {
-        margin-top: 10px;
-        color: var(--pantry-success);
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 500;
-    }
 
     /* ── Pantry list ── */
     .pantry-warning-summary {
