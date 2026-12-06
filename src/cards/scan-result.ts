@@ -271,28 +271,17 @@ export default class ScanResult extends BaseCard {
         this._importing = true;
         this.parent.requestUpdate();
 
-        const toImport = this._queue.filter(q => !q.loading && q.item !== null);
-        let items = [...this.getPantryItems()];
         const now = new Date().toISOString();
+        const toImport: PantryItem[] = this._queue
+            .filter((q): q is QueueEntry & { item: PantryItem } => !q.loading && q.item !== null)
+            .map(entry => ({ ...entry.item, quantity: 1, added_at: now }));
 
-        for (const entry of toImport) {
-            const newItem: PantryItem = { ...entry.item!, quantity: 1, added_at: now };
-            const idx = items.findIndex(i => i.barcode === newItem.barcode);
-            if (idx >= 0) {
-                items[idx].quantity = (items[idx].quantity || 1) + 1;
-            } else {
-                items.unshift(newItem);
-            }
-        }
-
-        await this.savePantryItems(items);
-        this.syncExpiryToHA();
+        await this.addItems(toImport);
 
         this._queue = [];
         this._batchMode = false;
         this._importing = false;
         this._galleryFailed = 0;
-        window.dispatchEvent(new CustomEvent('pantry-updated'));
         this.parent.requestUpdate();
     }
 
@@ -663,7 +652,6 @@ export default class ScanResult extends BaseCard {
             category: this._formCategory || undefined,
         };
         await this.addItem(toSave);
-        this.syncExpiryToHA();
 
         this._showForm = false;
         this._currentItem = null;
@@ -675,7 +663,6 @@ export default class ScanResult extends BaseCard {
             value: '',
         }).catch(() => {});
 
-        window.dispatchEvent(new CustomEvent('pantry-updated'));
         this.parent.requestUpdate();
     }
 }

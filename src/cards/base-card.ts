@@ -2,7 +2,14 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { HTMLTemplateResult } from 'lit';
 import PantryCard from '..';
 import { PantryCardConfig, PantryItem } from '../types/pantry-types';
-import { STORAGE_KEY } from '../consts';
+import { PANTRY_UPDATED_EVENT, STORAGE_KEY } from '../consts';
+import {
+    PantryItemPatch,
+    adjustPantryItemQuantity,
+    removePantryItem,
+    updatePantryItem,
+    upsertPantryItems,
+} from '../utils/pantry-store';
 
 const HA_STORAGE_KEY = 'pantry_items';
 
@@ -81,31 +88,38 @@ export abstract class BaseCard {
         });
     }
 
-    protected async savePantryItems(items: PantryItem[]): Promise<void> {
+    private async _commitPantryItems(items: PantryItem[]): Promise<void> {
         _itemsCache = items;
         try {
             await this._saveToHA(items);
         } catch (e) {
             console.error('[pantry-card] Errore salvataggio su HA:', e);
         }
+        this._syncExpiryToHA();
+        window.dispatchEvent(new CustomEvent(PANTRY_UPDATED_EVENT));
     }
 
     protected async addItem(item: PantryItem): Promise<void> {
-        const items = [...this.getPantryItems()];
-        const idx = items.findIndex(i => i.barcode === item.barcode);
-        if (idx >= 0) {
-            items[idx].quantity = (items[idx].quantity || 1) + 1;
-        } else {
-            items.unshift(item);
-        }
-        await this.savePantryItems(items);
+        await this.addItems([item]);
+    }
+
+    protected async addItems(items: readonly PantryItem[]): Promise<void> {
+        await this._commitPantryItems(upsertPantryItems(this.getPantryItems(), items));
+    }
+
+    protected async updateItem(barcode: string, patch: PantryItemPatch): Promise<void> {
+        await this._commitPantryItems(updatePantryItem(this.getPantryItems(), barcode, patch));
+    }
+
+    protected async adjustItemQuantity(barcode: string, delta: number): Promise<void> {
+        await this._commitPantryItems(adjustPantryItemQuantity(this.getPantryItems(), barcode, delta));
     }
 
     protected async removeItem(barcode: string): Promise<void> {
-        await this.savePantryItems(this.getPantryItems().filter(i => i.barcode !== barcode));
+        await this._commitPantryItems(removePantryItem(this.getPantryItems(), barcode));
     }
 
-    protected syncExpiryToHA(): void {
+    private _syncExpiryToHA(): void {
         const entity = this.config.expiry_entity;
         if (!entity || !this.hass) return;
 

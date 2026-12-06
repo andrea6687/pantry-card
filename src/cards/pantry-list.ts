@@ -212,20 +212,12 @@ export default class PantryList extends BaseCard {
     }
 
     private async _saveEdit(item: PantryItem): Promise<void> {
-        const items = [...this.getPantryItems()];
-        const idx = items.findIndex(i => i.barcode === item.barcode);
-        if (idx >= 0) {
-            items[idx] = {
-                ...items[idx],
-                expiry_date: this._editExpiry || undefined,
-                purchase_date: this._editPurchase || undefined,
-                category: this._editCategory || undefined,
-            };
-        }
-        await this.savePantryItems(items);
-        this.syncExpiryToHA();
+        await this.updateItem(item.barcode, {
+            expiry_date: this._editExpiry || undefined,
+            purchase_date: this._editPurchase || undefined,
+            category: this._editCategory || undefined,
+        });
         this._editingBarcode = null;
-        window.dispatchEvent(new CustomEvent('pantry-updated'));
         this.parent.requestUpdate();
     }
 
@@ -310,34 +302,14 @@ export default class PantryList extends BaseCard {
     /* ── CRUD ── */
 
     private async _increase(item: PantryItem): Promise<void> {
-        const items = [...this.getPantryItems()];
-        const idx = items.findIndex(i => i.barcode === item.barcode);
-        if (idx >= 0) items[idx].quantity = (items[idx].quantity || 1) + 1;
-        await this.savePantryItems(items);
-        this._notify();
+        await this.adjustItemQuantity(item.barcode, 1);
     }
 
     private async _decrease(item: PantryItem): Promise<void> {
-        const items = [...this.getPantryItems()];
-        const idx = items.findIndex(i => i.barcode === item.barcode);
-        if (idx >= 0) {
-            if ((items[idx].quantity || 1) <= 1) {
-                items.splice(idx, 1);
-            } else {
-                items[idx].quantity = (items[idx].quantity || 1) - 1;
-            }
-        }
-        await this.savePantryItems(items);
-        this._notify();
+        await this.adjustItemQuantity(item.barcode, -1);
     }
 
     private async _remove(barcode: string): Promise<void> {
         await this.removeItem(barcode);
-        this.syncExpiryToHA();
-        this._notify();
-    }
-
-    private _notify(): void {
-        window.dispatchEvent(new CustomEvent('pantry-updated'));
     }
 }
