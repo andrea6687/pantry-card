@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "webpack -c webpack.config.js --watch",
     "build": "webpack -c webpack.config.js",
-    "lint": "eslint src/**/*.ts"
+    "lint": "eslint \"src/**/*.ts\" --max-warnings=0",
+    "typecheck": "tsc --noEmit"
   },
   "license": "MIT",
   "devDependencies": {

@@ -15,10 +15,10 @@ export abstract class BaseCard {
     config: PantryCardConfig;
     hass: HomeAssistant;
 
-    constructor(parent: PantryCard) {
+    constructor(parent: PantryCard, config: PantryCardConfig, hass: HomeAssistant) {
         this.parent = parent;
-        this.config = parent.config;
-        this.hass = parent._hass;
+        this.config = config;
+        this.hass = hass;
     }
 
     abstract render(): HTMLTemplateResult;
@@ -41,13 +41,12 @@ export abstract class BaseCard {
 
     private async _fetchFromHA(): Promise<PantryItem[]> {
         try {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await (this.hass.connection as any).sendMessagePromise({
+            const result = await this.hass.connection.sendMessagePromise<{ value?: PantryItem[] }>({
                 type: 'frontend/get_user_data',
                 key: HA_STORAGE_KEY,
             });
 
-            if (result?.value?.length) return result.value as PantryItem[];
+            if (result?.value?.length) return result.value;
 
             /* Migrazione automatica da localStorage (prima versione) */
             return this._migrateFromLocalStorage();
@@ -73,8 +72,7 @@ export abstract class BaseCard {
     }
 
     private async _saveToHA(items: PantryItem[]): Promise<void> {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (this.hass.connection as any).sendMessagePromise({
+        await this.hass.connection.sendMessagePromise<void>({
             type: 'frontend/set_user_data',
             key: HA_STORAGE_KEY,
             value: items,
@@ -114,7 +112,7 @@ export abstract class BaseCard {
         today.setHours(0, 0, 0, 0);
 
         const expiring = this.getPantryItems()
-            .filter(i => i.expiry_date)
+            .filter((i): i is PantryItem & { expiry_date: string } => Boolean(i.expiry_date))
             .map(i => {
                 const diff = Math.ceil((new Date(i.expiry_date).getTime() - today.getTime()) / 86400000);
                 return { name: i.name.substring(0, 20), diff };
@@ -128,19 +126,14 @@ export abstract class BaseCard {
         this.hass.callService('input_text', 'set_value', {
             entity_id: entity,
             value: value || 'ok',
-        }).catch(() => {});
+        }).catch(e => console.warn('[pantry-card] Errore sync scadenze:', e));
     }
 
     protected hasAllergenWarning(item: PantryItem): boolean {
-        if (!this.config.allergens?.length || !item.allergens?.length) return false;
+        const configured = this.config.allergens;
+        if (!configured?.length || !item.allergens?.length) return false;
         return item.allergens.some(a =>
-            this.config.allergens.some(ca => a.toLowerCase().includes(ca.toLowerCase()))
+            configured.some(ca => a.toLowerCase().includes(ca.toLowerCase()))
         );
-    }
-
-    /* Invalida cache globale (es. dopo evento pantry-updated da altro dispositivo) */
-    static invalidateCache(): void {
-        _itemsCache = null;
-        _loadPromise = null;
     }
 }

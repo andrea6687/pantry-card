@@ -30,7 +30,6 @@ export default class ScanResult extends BaseCard {
     private _stream: MediaStream | null = null;
     private _rafId: number | null = null;
     private _detector: BarcodeDetector | null = null;
-    private _zxingReader: BrowserMultiFormatReader | null = null;
     private _zxingControls: { stop: () => void } | null = null;
 
     /* add-form state */
@@ -39,7 +38,6 @@ export default class ScanResult extends BaseCard {
     private _formPurchase = '';
     private _formExpiry = '';
     private _formCategory = '';
-    private _savedFeedback = false;
 
     /* batch mode */
     private _batchMode = false;
@@ -71,7 +69,7 @@ export default class ScanResult extends BaseCard {
         }
 
         if (this._fetching) return this._renderLoading();
-        if (this._error) return this._renderError(this._error, 'mdi:alert-circle', barcode);
+        if (this._error) return this._renderError(this._error, 'mdi:alert-circle');
         if (this._currentItem) return this._renderProduct(this._currentItem);
         return this._renderPlaceholder();
     }
@@ -127,11 +125,12 @@ export default class ScanResult extends BaseCard {
     }
 
     private _scanLoop(video: HTMLVideoElement): void {
-        if (!this._scanning || !this._detector) return;
+        const detector = this._detector;
+        if (!this._scanning || !detector) return;
         this._rafId = requestAnimationFrame(async () => {
             if (!this._scanning) return;
             try {
-                const results = await this._detector.detect(video);
+                const results = await detector.detect(video);
                 if (results.length > 0) { await this._onDetected(results[0].rawValue); return; }
             } catch { /* frame non pronto */ }
             this._scanLoop(video);
@@ -140,15 +139,15 @@ export default class ScanResult extends BaseCard {
 
     private async _openZXing(): Promise<void> {
         try {
-            this._zxingReader = new BrowserMultiFormatReader();
+            const reader = new BrowserMultiFormatReader();
             setTimeout(async () => {
                 const video = this.parent.shadowRoot?.querySelector<HTMLVideoElement>('#pantry-video');
                 if (!video) return;
                 try {
-                    this._zxingControls = await this._zxingReader.decodeFromConstraints(
+                    this._zxingControls = await reader.decodeFromConstraints(
                         { video: { facingMode: 'environment' } },
                         video,
-                        (result, err) => { if (result) this._onDetected(result.getText()); void err; }
+                        (result, _err) => { if (result) this._onDetected(result.getText()); }
                     );
                 } catch {
                     this._scanning = false;
@@ -189,7 +188,6 @@ export default class ScanResult extends BaseCard {
         this._stream = null;
         this._zxingControls?.stop();
         this._zxingControls = null;
-        this._zxingReader = null;
         this._scanning = false;
         this.parent.requestUpdate();
     }
@@ -272,11 +270,12 @@ export default class ScanResult extends BaseCard {
         this.parent.requestUpdate();
 
         const toImport = this._queue.filter(q => !q.loading && q.item !== null);
-        let items = [...this.getPantryItems()];
+        const items = [...this.getPantryItems()];
         const now = new Date().toISOString();
 
         for (const entry of toImport) {
-            const newItem: PantryItem = { ...entry.item!, quantity: 1, added_at: now };
+            if (!entry.item) continue;
+            const newItem: PantryItem = { ...entry.item, quantity: 1, added_at: now };
             const idx = items.findIndex(i => i.barcode === newItem.barcode);
             if (idx >= 0) {
                 items[idx].quantity = (items[idx].quantity || 1) + 1;
@@ -359,11 +358,11 @@ export default class ScanResult extends BaseCard {
                                 <div class="queue-info">
                                     ${entry.loading
                                         ? html`<span class="queue-name">Ricerca... (${entry.barcode})</span>`
-                                        : entry.error
+                                        : entry.error || !entry.item
                                         ? html`<span class="queue-name error">${entry.error} — ${entry.barcode}</span>`
                                         : html`
-                                            <span class="queue-name">${entry.item!.name}</span>
-                                            ${entry.item!.brand ? html`<span class="queue-brand">${entry.item!.brand}</span>` : ''}
+                                            <span class="queue-name">${entry.item.name}</span>
+                                            ${entry.item.brand ? html`<span class="queue-brand">${entry.item.brand}</span>` : ''}
                                         `}
                                 </div>
                                 <mwc-icon-button @click=${() => {
@@ -403,7 +402,7 @@ export default class ScanResult extends BaseCard {
                 this._error = `Prodotto "${barcode}" non trovato in Open Food Facts`;
                 this._scheduleErrorReset();
                 this.parent.requestUpdate();
-                return this._renderError(this._error, 'mdi:help-circle', barcode);
+                return this._renderError(this._error, 'mdi:help-circle');
             }
             this._currentItem = item;
             this.parent.requestUpdate();
@@ -418,7 +417,7 @@ export default class ScanResult extends BaseCard {
                 : `Errore Open Food Facts (${msg})`;
             this._scheduleErrorReset();
             this.parent.requestUpdate();
-            return this._renderError(this._error, 'mdi:wifi-off', barcode);
+            return this._renderError(this._error, 'mdi:wifi-off');
         }
     }
 
@@ -438,18 +437,18 @@ export default class ScanResult extends BaseCard {
         this.hass?.callService('input_text', 'set_value', {
             entity_id: this.config.barcode_entity,
             value: '',
-        }).catch(() => {});
+        }).catch(e => console.warn('[pantry-card] Errore reset barcode:', e));
         this.parent.requestUpdate();
     }
 
-    private _renderError(msg: string, icon: string, barcode: string): HTMLTemplateResult {
+    private _renderError(msg: string, icon: string): HTMLTemplateResult {
         return html`
             <div class="scan-error">
                 <ha-icon icon="${icon}"></ha-icon> ${msg}
                 <span class="error-countdown"> — reset in 5s</span>
             </div>
             <div class="actions" style="margin-top:12px">
-                <mwc-button outlined @click=${() => this._retry(barcode)}>
+                <mwc-button outlined @click=${() => this._retry()}>
                     <ha-icon icon="mdi:refresh"></ha-icon>&nbsp;Riprova
                 </mwc-button>
                 <mwc-button outlined @click=${() => this._resetToPlaceholder()}>
@@ -459,7 +458,7 @@ export default class ScanResult extends BaseCard {
         `;
     }
 
-    private _retry(barcode: string): void {
+    private _retry(): void {
         if (this._errorResetTimer) clearTimeout(this._errorResetTimer);
         this._errorResetTimer = null;
         this._lastBarcode = '';
@@ -546,11 +545,6 @@ export default class ScanResult extends BaseCard {
                             <ha-icon icon="mdi:plus"></ha-icon>&nbsp;Aggiungi alla dispensa
                         </mwc-button>
                     </div>`}
-
-                ${this._savedFeedback ? html`
-                    <div class="saved-feedback">
-                        <ha-icon icon="mdi:check-circle"></ha-icon> Salvato in dispensa!
-                    </div>` : ''}
             </div>
         `;
     }
@@ -645,7 +639,6 @@ export default class ScanResult extends BaseCard {
         this._formExpiry = '';
         this._formCategory = '';
         this._showForm = true;
-        this._savedFeedback = false;
         this.parent.requestUpdate();
     }
 
@@ -673,7 +666,7 @@ export default class ScanResult extends BaseCard {
         this.hass.callService('input_text', 'set_value', {
             entity_id: this.config.barcode_entity,
             value: '',
-        }).catch(() => {});
+        }).catch(e => console.warn('[pantry-card] Errore reset barcode:', e));
 
         window.dispatchEvent(new CustomEvent('pantry-updated'));
         this.parent.requestUpdate();
